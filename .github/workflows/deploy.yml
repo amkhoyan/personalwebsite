@@ -28,6 +28,20 @@ jobs:
         with:
           node-version: 22
       - run: npm run build
+      # Pghpegh (Armenian tools, AGPL-3.0) is built from its own public repo
+      # and published at /pghpegh/ — built in CI, never committed here, so the
+      # live site always matches the published source. If that repo is missing
+      # or the build fails, the rest of the site still deploys.
+      - name: Build Pghpegh into /pghpegh/
+        continue-on-error: true
+        run: |
+          git clone --depth 1 https://github.com/amkhoyan/pghpegh.git "$RUNNER_TEMP/pghpegh"
+          cd "$RUNNER_TEMP/pghpegh"
+          curl -fsSL https://bun.sh/install | bash
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun install || true
+          bun run copy-assets
+          BASE_PATH="/personalwebsite/pghpegh" OUT="$GITHUB_WORKSPACE/_site/pghpegh" scripts/static-export.sh
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
