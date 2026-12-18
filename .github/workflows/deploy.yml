@@ -27,10 +27,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Page-open counter (stats/): deploy the Cloudflare Worker and pass its
+      # address to the build. Skipped, with no tracking, until the
+      # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set.
+      - name: Deploy page counter to Cloudflare
+        id: stats
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Cloudflare secrets not set, so the page counter is off. See README, 'Visitor stats'."
+            exit 0
+          fi
+          cd stats
+          npx --yes wrangler@4 deploy
+          sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result.subdomain))')
+          echo "url=https://mkhn-stats.$sub.workers.dev" >> "$GITHUB_OUTPUT"
       - run: npm run build
         env:
-          # Cloudflare Web Analytics token (Settings → Secrets and variables → Actions → Variables)
-          CF_BEACON_TOKEN: ${{ vars.CF_BEACON_TOKEN }}
+          STATS_URL: ${{ steps.stats.outputs.url }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

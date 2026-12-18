@@ -89,12 +89,11 @@ the home page or sitemap). Don't edit it here: in the `gym` repo run `npm run de
 this repo. `404.html` sends deep links such as `/gym/plan` back to the app, and shows a plain "not found" page
 for everything else.
 
-## Visitor tracking (Cloudflare Web Analytics)
+## Visitor stats
 
-Every page except `/admin` gets the Cloudflare Web Analytics script, which is free, cookie-free and needs no consent banner. To turn it on (one time):
+The site counts how many times each page is opened (`/`, `/lucy`, `/gym`, 404), the same way as Gortsiqner's tool counter: a small Cloudflare Worker (`stats/`) adds 1 to a daily number in a Cloudflare D1 database called `mkhn-stats`. No cookies, no IP addresses, nothing about the visitor; browsers that ask not to be tracked are skipped, and `/admin` is never counted.
 
-1. In Cloudflare go to **Analytics & Logs → Web Analytics → Add a site**, enter `mkhn.xyz`, and copy the `token` value from the JS snippet.
-2. In GitHub go to this repo's **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name: `CF_BEACON_TOKEN`, value: the token.
-3. Re-run the **Deploy site** action (or publish anything). Visits show up in Cloudflare under Web Analytics.
+**Turn it on (one time):** in this repo's GitHub **Settings → Secrets and variables → Actions → Secrets**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (the token needs *Workers Scripts: Edit*, *D1: Edit* and *Account Settings: Read*). The next deploy puts the counter live. Without them the site builds as before, with no counting.
 
-Without the variable the site builds as before, with no tracking.
+**See the numbers:** Cloudflare → Storage & Databases → D1 → `mkhn-stats` → Console, then run
+`SELECT page, SUM(opens) AS opens FROM page_opens WHERE env = 'prod' GROUP BY page ORDER BY opens DESC;`

@@ -23,12 +23,11 @@ for (const [path, content] of Object.entries(files)) {
 }
 console.log(`_site/ built: ${Object.keys(files).join(", ")}`);
 
-// Visitor tracking: Cloudflare Web Analytics (cookie-free, no consent banner
-// needed). The token comes from Cloudflare → Analytics & Logs → Web Analytics
-// → mkhn.xyz → "Manage site" (the JS snippet's "token"). It is public: it ends
-// up in the page anyway. Set it as the GitHub Actions variable CF_BEACON_TOKEN
-// or paste it below. Empty = no tracking. The CMS (/admin) is never tracked.
-const CF_BEACON_TOKEN = process.env.CF_BEACON_TOKEN || "";
+// Page-open counter (stats/): same approach as Gortsiqner's tool counter. The
+// deploy workflow sets STATS_URL to the Cloudflare Worker's address after
+// deploying it; without it the site builds with no tracking. /admin (the CMS)
+// is never counted.
+const STATS_URL = process.env.STATS_URL || "";
 
 async function htmlFiles(dir) {
   const out = [];
@@ -41,16 +40,16 @@ async function htmlFiles(dir) {
   return out;
 }
 
-if (CF_BEACON_TOKEN) {
-  const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: CF_BEACON_TOKEN })}'></script>`;
+if (STATS_URL) {
+  await cp(join(ROOT, "stats", "ping.js"), join(OUT, "stats.js"));
   const pages = await htmlFiles(OUT);
   for (const page of pages) {
+    const extra = page === join(OUT, "404.html") ? ' data-page="404"' : "";
+    const tag = `<script defer src="/stats.js" data-stats="${STATS_URL.replace(/\/$/, "")}/hit"${extra}></script>`;
     const html = await readFile(page, "utf8");
-    if (html.includes("</head>") && !html.includes("cloudflareinsights.com")) {
-      await writeFile(page, html.replace("</head>", `${beacon}\n</head>`));
-    }
+    if (html.includes("</head>")) await writeFile(page, html.replace("</head>", `${tag}\n</head>`));
   }
-  console.log(`Cloudflare Web Analytics added to ${pages.length} pages`);
+  console.log(`Page counter added to ${pages.length} pages`);
 } else {
-  console.log("Cloudflare Web Analytics: no CF_BEACON_TOKEN, tracking skipped");
+  console.log("No STATS_URL: page counter skipped");
 }

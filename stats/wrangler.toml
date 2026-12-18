@@ -1,0 +1,11 @@
+# Cloudflare Worker for the page-open counter. Deployed by
+# .github/workflows/deploy.yml when the Cloudflare secrets are set.
+name = "mkhn-stats"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "STATS_DB"
+database_name = "mkhn-stats"
+database_id = "93e77f9d-3d90-4388-8ebf-43e0845faada"
