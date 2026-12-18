@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: 22
       - run: npm run build
+        env:
+          # Cloudflare Web Analytics token (Settings → Secrets and variables → Actions → Variables)
+          CF_BEACON_TOKEN: ${{ vars.CF_BEACON_TOKEN }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

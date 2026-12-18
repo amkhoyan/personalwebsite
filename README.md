@@ -88,3 +88,13 @@ Once the domain checks out, tick **Enforce HTTPS**.
 the home page or sitemap). Don't edit it here: in the `gym` repo run `npm run deploy:site`, then commit `gym/` in
 this repo. `404.html` sends deep links such as `/gym/plan` back to the app, and shows a plain "not found" page
 for everything else.
+
+## Visitor tracking (Cloudflare Web Analytics)
+
+Every page except `/admin` gets the Cloudflare Web Analytics script, which is free, cookie-free and needs no consent banner. To turn it on (one time):
+
+1. In Cloudflare go to **Analytics & Logs → Web Analytics → Add a site**, enter `mkhn.xyz`, and copy the `token` value from the JS snippet.
+2. In GitHub go to this repo's **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name: `CF_BEACON_TOKEN`, value: the token.
+3. Re-run the **Deploy site** action (or publish anything). Visits show up in Cloudflare under Web Analytics.
+
+Without the variable the site builds as before, with no tracking.
