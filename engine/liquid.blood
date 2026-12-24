@@ -1,0 +1,100 @@
+/// The liquid in the cards: a row of springs for the surface, and a painter for the body.
+namespace engine
+
+/// Side of the repeating light pattern, in pixels. A power of two, so wrapping is a mask.
+pub const TILE: u64 = 128
+
+/// One step of the surface. `h` is each column's height above rest and `v` its speed, in pixels.
+/// `tilt` pushes the liquid sideways, for when its card is moving.
+pub fn ripple(mut h: [f32], mut v: [f32], tilt: f32) {
+    let n = std.num.min(h.len, v.len)
+    if n < 3 { return }
+    let mid = (n - 1).to_f32() * 0.5
+    for i in 0..n {
+        let left = if i == 0 { h[0] } else { h[i - 1] }
+        let right = if i == n - 1 { h[i] } else { h[i + 1] }
+        let lean = tilt * (i.to_f32() - mid) / mid
+        v[i] = (v[i] + 0.22 * (left + right - 2.0 * h[i]) - 0.006 * h[i] + lean) * 0.985
+    }
+    let sum: f32 = 0.0
+    for i in 0..n {
+        h[i] += v[i]
+        sum += h[i]
+    }
+    // No liquid appears or disappears.
+    let mean = sum / n.to_f32()
+    for i in 0..n { h[i] -= mean }
+}
+
+/// Pushes the surface down (or up) around `at`, from 0 to 1 across.
+pub fn poke(mut v: [f32], at: f32, force: f32) {
+    let n = v.len
+    for i in 0..n {
+        let d = (i.to_f32() / n.to_f32() - at) * 9.0
+        v[i] += force * std.f32.exp(-d * d)
+    }
+}
+
+/// Paints the web of light that shallow liquid throws, at time `t`. It repeats at its edges.
+pub fn light_web(mut tile: [f32], t: f32) {
+    let step: f32 = 6.2831853 / TILE.to_f32()
+    for y in 0..TILE {
+        let v = y.to_f32() * step
+        let bend = 0.75 * std.f32.sin(v + t * 0.31) + 0.35 * std.f32.sin(3.0 * v - t * 0.43)
+        for x in 0..TILE {
+            let u = x.to_f32() * step
+            let a = u + bend
+            let b = v + 0.7 * std.f32.sin(2.0 * u - t * 0.27) + 0.3 * std.f32.sin(3.0 * a + t * 0.37)
+            // The web runs along the zero lines of two slowly folding fields.
+            let f = std.f32.sin(2.0 * a + std.f32.sin(2.0 * b + t * 0.5)) + std.f32.sin(3.0 * b + t * 0.21)
+            let g = std.f32.sin(3.0 * a - 2.0 * b - t * 0.33) + 0.8 * std.f32.sin(2.0 * b + a + t * 0.4)
+            tile[y * TILE + x] = 0.022 / (0.022 + f * f) + 0.7 * 0.03 / (0.03 + g * g)
+        }
+    }
+}
+
+fn channel(x: f32) -> u32 { std.f32.min(std.f32.max(x, 0.0), 255.0).to_u32() }
+
+/// Paints one card's liquid into `px` (RGBA, `w` by `px.len / w`). `rest` is the surface's resting
+/// distance from the top, in pixels; `sx` and `sy` shift the light so that cards differ.
+pub fn paint(mut px: [u32], w: u32, rest: f32, h: [f32], tile: [f32], t: f32, sx: u32, sy: u32) {
+    let cols = w.to_u64()
+    if cols == 0 || h.len < 2 || tile.len < TILE * TILE { return }
+    let rows = px.len / cols
+    let tall = rows.to_f32()
+    let mask = TILE - 1
+    // Where the surface is above each column of pixels.
+    let tops: [f32; 1024] = [0.0; 1024]
+    for x in 0..std.num.min(cols, 1024) {
+        let fx = x.to_f32()
+        let at = fx / cols.to_f32() * (h.len - 1).to_f32()
+        let c = at.to_u64()
+        let part = at - c.to_f32()
+        let wave = h[c] * (1.0 - part) + h[std.num.min(c + 1, h.len - 1)] * part
+        let idle = 0.9 * std.f32.sin(fx * 0.045 + t * 1.1 + sx.to_f32()) + 0.5 * std.f32.sin(fx * 0.021 - t * 0.7)
+        tops[x] = rest - wave - idle
+    }
+    for y in 0..rows {
+        let fy = y.to_f32()
+        let web_row = ((y + sy.to_u64()) & mask) * TILE
+        for x in 0..cols {
+            let d = fy - tops[std.num.min(x, 1023)]
+            let i = y * cols + x
+            if d <= -1.0 {
+                px[i] = 0
+                continue
+            }
+            let under = std.f32.max(d, 0.0)
+            let lit = 1.0 - std.f32.min(under / tall, 1.0)
+            let body = lit * lit
+            let glow = 1.0 / (1.0 + d * d * 0.35)
+            let web = tile[web_row + ((x + sx.to_u64()) & mask)]
+            let shine = web * body * body * std.f32.min(under * 0.08, 1.0)
+            let r = channel(34.0 + 176.0 * body + 40.0 * shine + 90.0 * glow)
+            let g = channel(3.0 + 37.0 * body * body + 42.0 * shine + 110.0 * glow)
+            let b = channel(8.0 + 37.0 * body + 36.0 * shine + 92.0 * glow)
+            let a = channel((d + 1.0) * 255.0)
+            px[i] = r | (g << 8) | (b << 16) | (a << 24)
+        }
+    }
+}

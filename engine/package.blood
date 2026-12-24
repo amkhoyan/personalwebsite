@@ -1,0 +1,8 @@
+/// The moving parts of the home page, compiled to app/engine.wasm.
+Package {
+    name: "engine"
+    version: "0.1.0"
+    entry: "engine.root"
+    caps: []
+    ffi: Ffi { symbols: ["cards_*"] }
+}

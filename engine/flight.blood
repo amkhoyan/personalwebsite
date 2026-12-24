@@ -1,0 +1,65 @@
+/// The shuffle itself: cards gather into a deck, riffle, and are dealt to their new places.
+namespace engine
+
+pub const GATHER: f32 = 0.38
+pub const RIFFLE: f32 = 0.42
+pub const DEAL: f32 = 0.56
+const STAGGER: f32 = 0.045
+
+fn clamp01(x: f32) -> f32 { std.f32.min(std.f32.max(x, 0.0), 1.0) }
+fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn ease_in_out(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+/// Lands slightly past the target and settles, like a card sliding on felt.
+fn ease_land(t: f32) -> f32 {
+    let u = t - 1.0
+    1.0 + 2.1 * u * u * u + 1.1 * u * u
+}
+
+fn deck_time(n: u64) -> f32 { GATHER + STAGGER * n.to_f32() }
+
+/// Seconds the whole shuffle takes for `n` cards.
+pub fn flight_time(n: u64) -> f32 { deck_time(n) + RIFFLE + DEAL + STAGGER * n.to_f32() }
+
+/// Writes x, y, w, h, tilt in degrees, turn (0 face up, 1 face down) and stacking order for
+/// every card at time `t`. `deck` is the pile's x, y, w, h.
+pub fn flight(from: [f32], to: [f32], deck: [f32], t: f32, mut out: [f32]) {
+    let n = from.len / 4
+    let gathered = deck_time(n)
+    let dealing = gathered + RIFFLE
+    for i in 0..n {
+        let k = i.to_f32()
+        let p = i * 4
+        let o = i * 7
+        // Its place in the pile, squared up a little unevenly.
+        let lean = std.f32.sin(k * 2.4) * 4.0
+        let px = deck[0] + std.f32.sin(k * 1.7) * 3.0
+        let py = deck[1] - k * 1.6
+        if t < dealing {
+            let g = ease_in_out(clamp01((t - k * STAGGER) / GATHER))
+            // Two halves part and fold back into each other, twice.
+            let r = clamp01((t - gathered) / RIFFLE)
+            let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+            let part = std.f32.sin(r * 6.2831853)
+            let apart = part * part * side
+            out[o] = mix(from[p], px, g) + apart * deck[2] * 0.62
+            out[o + 1] = mix(from[p + 1], py, g) - part * part * 14.0
+            out[o + 2] = mix(from[p + 2], deck[2], g)
+            out[o + 3] = mix(from[p + 3], deck[3], g)
+            out[o + 4] = lean * g + apart * 9.0
+            out[o + 5] = g
+            out[o + 6] = k
+        } else {
+            // The top card leaves first.
+            let d = clamp01((t - dealing - (n - 1 - i).to_f32() * STAGGER) / DEAL)
+            let e = if d <= 0.0 { 0.0 } else { ease_land(d) }
+            let turn = 1.0 - ease_in_out(clamp01(d * 1.35))
+            out[o] = mix(px, to[p], e)
+            out[o + 1] = mix(py, to[p + 1], e)
+            out[o + 2] = mix(deck[2], to[p + 2], e)
+            out[o + 3] = mix(deck[3], to[p + 3], e)
+            out[o + 4] = lean * (1.0 - e)
+            out[o + 5] = turn
+            out[o + 6] = if d > 0.0 { 100.0 - k } else { k }
+        }
+    }
+}

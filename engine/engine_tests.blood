@@ -1,0 +1,47 @@
+namespace engine
+
+fn near(a: f32, b: f32) -> bool { (a - b).abs() < 0.05 }
+
+test "a treemap covers its area and stays inside it" {
+    let weights: [f32; 5] = [5.0, 3.0, 2.0, 1.0, 1.0]
+    let out: [f32; 20] = [0.0; 20]
+    treemap(weights, 300.0, 200.0, mut out)
+    let area: f32 = 0.0
+    for i in 0..5u64 {
+        area += out[i * 4 + 2] * out[i * 4 + 3]
+        assert out[i * 4] >= 0.0 && out[i * 4] + out[i * 4 + 2] <= 300.1
+        assert out[i * 4 + 1] >= 0.0 && out[i * 4 + 1] + out[i * 4 + 3] <= 200.1
+    }
+    assert (area - 60000.0).abs() < 1.0
+}
+
+test "a deal gives every card a place" (seed: u64) {
+    let weights: [f32; 4] = [4.0, 2.0, 2.0, 1.0]
+    let need: [f32; 8] = [80.0; 8]
+    let prev: [f32; 16] = [0.0; 16]
+    let out: [f32; 16] = [0.0; 16]
+    let _ = deal(weights, need, prev, 400.0, 300.0, seed.to_u32() + 1, 30, mut out)
+    let area: f32 = 0.0
+    for i in 0..4u64 { area += out[i * 4 + 2] * out[i * 4 + 3] }
+    assert (area - 120000.0).abs() < 2.0
+}
+
+test "a flight starts at the old places and ends at the new ones" {
+    let from: [f32; 8] = [0.0, 0.0, 100.0, 50.0, 100.0, 0.0, 60.0, 90.0]
+    let to: [f32; 8] = [60.0, 0.0, 90.0, 40.0, 0.0, 0.0, 60.0, 80.0]
+    let deck: [f32; 4] = [50.0, 50.0, 20.0, 30.0]
+    let out: [f32; 14] = [0.0; 14]
+    flight(from, to, deck, 0.0, mut out)
+    for i in 0..2u64 { for k in 0..4u64 { assert near(out[i * 7 + k], from[i * 4 + k]) } }
+    flight(from, to, deck, flight_time(2), mut out)
+    for i in 0..2u64 { for k in 0..4u64 { assert near(out[i * 7 + k], to[i * 4 + k]) } }
+    assert out[5] == 0.0
+}
+
+test "a poked surface settles again" {
+    let h: [f32; 16] = [0.0; 16]
+    let v: [f32; 16] = [0.0; 16]
+    poke(mut v, 0.5, -6.0)
+    for _i in 0..1500u64 { ripple(mut h, mut v, 0.0) }
+    for i in 0..16u64 { assert h[i].abs() < 0.1 }
+}
