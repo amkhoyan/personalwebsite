@@ -1,6 +1,6 @@
 # Personal website
 
-A windowed "desktop" personal site (draggable windows, a dock, an Ararat wallpaper) in English and Armenian, edited through a CMS ([Sveltia CMS](https://sveltiacms.app)) at `/admin`. Hosted for free on GitHub Pages.
+A personal site set in dark yellow, with a "Click me" button that shakes the words loose and rearranges the page, in English and Armenian, edited through a CMS ([Sveltia CMS](https://sveltiacms.app)) at `/admin`. Hosted for free on GitHub Pages.
 
 ## Editing content (no code needed)
 
@@ -11,17 +11,17 @@ Go to **`https://<your-site>/admin`** and click **Sign In Using Access Token** (
 | **Projects** | Everything you've worked on. Pick a **category** (Product, Tech, Community, Volunteering, Creative, Education, Sport, Personal, For the love of it) — non-IT projects are first-class. Tick **Featured** to show it on the home page. |
 | **Writing** | Blog posts. Tick **Draft** to hide one until it's ready. |
 | **Services** | Paid coffee consultancy. Set a **Price** (empty = "Price on request"), duration, format and what's included. **Book** opens your **Booking link**, or an email to you if empty. Untick **Draft** to publish. |
-| **Coffee** | Your gear and latte-art photos. Tick **Show on home page** on up to four gear items to feature them under "From my coffee corner". |
-| **Site settings** | Your name, headline, "What I'm into" cards (each can open a window via **Opens**), About, Right now, Fun facts, Resume, email and social links. |
+| **Coffee** | Your gear and latte-art photos. Tick **Show on home page** on up to four gear items to feature them in the coffee photos on the home page. |
+| **Site settings** | Your name, headline, "What I'm into" cards (each can open a section via **Opens**), About, Right now, Fun facts, Resume, email and social links. |
 
 **Languages:** each editor shows English on the left and Armenian (ՀԱՅ) on the right. Anything you leave empty in Armenian automatically falls back to English, so you can translate gradually. Fields that are the same in both languages (category, year, links, images) are only edited on the English side.
 
 When you click **Save**, the CMS saves the change to GitHub and the site updates automatically in about a minute.
 
 **Tips**
-- In the headline, wrap a word in `**double stars**` to give it the italic marker highlight.
-- Upload a **Photo** in Site settings to replace the initials avatar.
-- Links can open straight to a window or language, e.g. `/?lang=hy#projects` or `/#project/<file-name>`.
+- In the headline, wrap a word in `**double stars**` to mark it (the current design shows the headline plain).
+- Upload a **Photo** in Site settings to show it on the About page.
+- Links can open straight to a section or language, e.g. `/?lang=hy#projects` or `/#project/<file-name>`.
 
 ## For AI tools and recruiters
 
@@ -50,7 +50,8 @@ npm run dev
 ## How it fits together
 
 ```
-index.html            the whole website (design + interface text in EN/HY)
+index.html            the page itself
+app/                  design (style.css), interface text in EN/HY (content.js), pages (pages.js), arranging and the click (app.js)
 admin/                the CMS (Sveltia CMS) and its field configuration
 content/settings.json site-wide text, one block per language
 content/projects/     one file per project
