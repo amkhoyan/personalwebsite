@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="hy">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nardi</title>
-<meta name="claude:search" content="A playable game of long nardi, the backgammon game played in Armenia. Play against an easy or hard computer, or with a friend on one screen. A wooden board with ivory and black checkers, dice, undo and a running score. Written in the Blood language and run as WebAssembly.">
+<title>Նարդի</title>
+<meta name="claude:search" content="A playable game of long nardi, the backgammon game played in Armenia. In Armenian and English. Play against an easy or hard computer, or with a friend on one screen. A wooden board with ivory and black checkers, dice, undo and a running score. Written in the Blood language and run as WebAssembly.">
 <link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; background: #14100d; color: #e9dcc3; font: 15px system-ui, sans-serif }
@@ -13,13 +13,13 @@
   noscript { display: block; padding: 24px }
 </style>
 <!-- Blood's browser host (host.js) looks these elements up by id. -->
-<div id="surface" data-height="auto" role="group" aria-label="Nardi board">
+<div id="surface" data-height="auto" role="group" aria-label="Նարդիի տախտակ">
   <canvas id="back" aria-hidden="true"></canvas>
   <canvas id="labels" aria-hidden="true"></canvas>
   <div id="access"></div>
 </div>
 <p id="error" role="alert" hidden></p>
-<noscript>Nardi needs JavaScript and WebAssembly.</noscript>
+<noscript>Նարդիին պետք են JavaScript և WebAssembly։</noscript>
 <script>
   // Draw with Canvas 2D everywhere, so every browser shows the same board that was tested.
   Object.defineProperty(navigator, 'gpu', { value: undefined })
