@@ -23,7 +23,7 @@ export const UI = {
     experience: "Experience", education: "Education", skills: "Skills", languages: "Languages", downloadPdf: "Download PDF",
     contactTitle: "Get in touch", contactIntro: "Happy to talk about product, coffee or anything else. Email is the best way to reach me.", email: "Email",
     loadError: "Couldn't load the site content. If you're running it locally, start it with “npm run dev”.",
-    shuffle: "Shuffle", shuffleHint: "Shuffle the cards", close: "Close", pieces: n => `${n} pieces`, sessions: n => `${n} sessions`,
+    clickMe: "Click me", goHome: "← Home",
     loading: "Loading…",
   },
   hy: {
@@ -46,7 +46,7 @@ export const UI = {
     experience: "Աշխատանքային փորձ", education: "Կրթություն", skills: "Հմտություններ", languages: "Լեզուներ", downloadPdf: "Ներբեռնել PDF",
     contactTitle: "Կապ", contactIntro: "Ուրախ կլինեմ զրուցել պրոդուկտի, սուրճի կամ ցանկացած այլ թեմայի շուրջ։ Ինձ հետ կապվելու լավագույն ձևը էլ. փոստն է։", email: "Էլ. փոստ",
     loadError: "Չհաջողվեց բեռնել կայքի բովանդակությունը։",
-    shuffle: "Խառնել", shuffleHint: "Խառնել քարտերը", close: "Փակել", pieces: n => `${n} իր`, sessions: n => `${n} ծառայություն`,
+    clickMe: "Սեղմիր ինձ", goHome: "← Գլխավոր",
     loading: "Բեռնվում է…",
   },
 };

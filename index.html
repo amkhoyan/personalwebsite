@@ -3,18 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#c9960f">
 <!-- SEO:START -->
 <title>Aram Mkhoyan</title>
 <meta name="description" content="Personal website of Aram Mkhoyan — product manager.">
 <!-- SEO:END -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M36 22 30 4l13 9 7-11 7 11 13-9-6 18a40 40 0 1 1-28 0Z' fill='%23C9960F'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23C9960F'/%3E%3Ctext x='50' y='74' text-anchor='middle' font-family='Georgia,serif' font-size='70' fill='%231A1300'%3EA%3C/text%3E%3C/svg%3E">
 <link rel="alternate" hreflang="en" href="?lang=en">
 <link rel="alternate" hreflang="hy" href="?lang=hy">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Source+Serif+4:opsz,wght@8..60,300..600&family=Noto+Sans+Armenian:wght@400..700&family=Noto+Serif+Armenian:wght@300..600&display=swap" rel="stylesheet">
-<link rel="preload" href="app/engine.wasm" as="fetch" type="application/wasm" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..600;1,8..60,300..600&family=Noto+Sans+Armenian:wght@400..700&family=Noto+Serif+Armenian:wght@300..600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app/style.css">
 <script>document.documentElement.classList.add("js")</script>
 <script src="app/vendor/marked.min.js" defer></script>
@@ -22,29 +21,20 @@
 <script src="app/app.js" type="module"></script>
 </head>
 <body>
+<div class="ground" id="ground" aria-hidden="true"></div>
 
-<main class="map" id="map"></main>
-
-<section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1" hidden>
-  <canvas aria-hidden="true"></canvas>
-  <header class="panel-bar">
-    <span id="panel-title"></span>
-    <button class="close" id="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  </header>
-  <div class="panel-body" id="panel-body"></div>
-</section>
-
-<footer class="dock" id="dock">
-  <button class="who" data-open="about"></button>
-  <button class="shuffle" id="shuffle">
-    <svg class="crown" viewBox="0 0 60 30" aria-hidden="true"><path d="M14 30 6 3l14 11L30 0l10 14L54 3l-8 27Z"/></svg>
-    <span class="fruit"><canvas aria-hidden="true"></canvas><span class="shuffle-label"></span></span>
-  </button>
+<header class="top">
+  <div class="who" id="who"></div>
+  <div class="reach" id="reach"></div>
   <div class="lang" role="group" aria-label="Language">
     <button data-lang="en" lang="en">EN</button>
     <button data-lang="hy" lang="hy">ՀԱՅ</button>
   </div>
-</footer>
+  <button class="click-me" id="click-me"><svg viewBox="-100 -100 200 200" aria-hidden="true"><path id="burst"/></svg><span></span></button>
+</header>
+
+<main class="front" id="front"></main>
+<main class="page" id="page" tabindex="-1" hidden></main>
 
 <!-- PRERENDER:START -->
 <!-- PRERENDER:END -->

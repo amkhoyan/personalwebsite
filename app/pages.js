@@ -1,4 +1,4 @@
-// What an opened card shows. Every page returns HTML; ids look like "coffee" or "gear/chemex".
+// The front page's parts, and the page behind each link. Ids look like "coffee" or "gear/chemex".
 import { DATA, T, UI, S, LANGS, lang, esc, asset, md, fmtDate, minutes, headline, hasLang, locEntry, locAny, notInLang,
   projects, posts, services, gear, latteArt, bookHref, sectionLang, withLang } from "./content.js";
 
@@ -8,17 +8,17 @@ const meta = items => {
   const shown = items.filter(Boolean);
   return shown.length ? `<ul class="meta">${shown.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
 };
-const back = (id, label) => `<button class="link back" data-open="${id}">${label}</button>`;
+const back = (id, label) => `<a class="link back" href="#${id}">${label}</a>`;
 const external = href => (/^https?:/.test(href) ? 'target="_blank" rel="noopener"' : "");
 const tabs = (attr, current, items) => `<div class="tabs">${items.map(([id, label, n]) =>
   `<button data-${attr}="${esc(id)}" aria-pressed="${current === id}">${esc(label)} <small>${n}</small></button>`).join("")}</div>`;
 const photo = (src, caption = "") => `<button class="photo-btn" data-src="${esc(asset(src))}" data-caption="${esc(caption)}">
   <img src="${esc(asset(src))}" alt="${esc(caption)}" loading="lazy">${caption ? `<span>${esc(caption)}</span>` : ""}</button>`;
-const gearItem = g => `<button class="gear" data-open="gear/${esc(g.slug)}">
+const gearItem = g => `<a class="gear" href="#gear/${esc(g.slug)}">
   ${g.image ? `<img src="${esc(asset(g.image))}" alt="" loading="lazy">` : `<span class="no-photo"></span>`}
-  <b>${esc(g.name)}</b>${g.notes ? `<span>${esc(g.notes)}</span>` : ""}</button>`;
-const entry = (id, title, summary, side) => `<button class="entry" data-open="${esc(id)}">
-  <span><b>${esc(title)}</b>${summary ? `<span>${esc(summary)}</span>` : ""}</span>${side ? `<small>${esc(side)}</small>` : ""}</button>`;
+  <b>${esc(g.name)}</b>${g.notes ? `<span>${esc(g.notes)}</span>` : ""}</a>`;
+const entry = (id, title, summary, side) => `<a class="entry" href="#${esc(id)}">
+  <span><b>${esc(title)}</b>${summary ? `<span>${esc(summary)}</span>` : ""}</span>${side ? `<small>${esc(side)}</small>` : ""}</a>`;
 
 const SECTION = {
   home() {
@@ -56,7 +56,7 @@ const SECTION = {
     const list = services();
     return `<h1>${T.services}</h1><p class="lead">${esc(S().services_intro || T.servicesIntro)}</p>
       ${list.length ? `<div class="entries">${list.map(sv => entry(`service/${sv.slug}`, sv.title, sv.summary, sv.duration)).join("")}</div>`
-        : `<p>${T.noServices}</p><p><button class="btn" data-open="contact">${T.sayHi}</button></p>`}`;
+        : `<p>${T.noServices}</p><p><a class="btn" href="#contact">${T.sayHi}</a></p>`}`;
   },
   coffee() {
     const items = gear(), art = latteArt();
@@ -146,73 +146,36 @@ export function page(id) {
   return raw ? withLang(l, () => ({ lang: l, title: def.title(raw), html: def.html(raw) })) : null;
 }
 
-/* ---------- The cards on the front page ---------- */
+/* ---------- The front page ---------- */
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-// "Oct 2024 — Jun 2026" -> its first and last month, counted from year 0. Null if there are no dates.
-function monthsOf(when) {
-  const dates = [...String(when || "").matchAll(/([a-z]{3})[a-z]*\.? (\d{4})/gi)].map(m => +m[2] * 12 + Math.max(0, MONTHS.indexOf(m[1].toLowerCase())));
-  const now = new Date();
-  return dates.length ? [dates[0], dates[1] ?? now.getFullYear() * 12 + now.getMonth()] : null;
-}
-const englishResume = () => DATA.settings?.en?.resume || [];
+const link = (id, text, more = "") => `<a class="item" href="#${esc(id)}"><span>${esc(text)}</span>${more ? ` <small>${esc(more)}</small>` : ""}</a>`;
+const years = when => [...new Set(String(when || "").match(/\d{4}/g) || [])].join("–");
 
-// One card per section. weight is its share of the page, need its smallest useful size, and
-// cells are the things inside it. How each card looks is in faces.js and style.css.
-export function cards() {
-  const build = {
-    home() {
-      const s = S();
-      return { weight: 5, need: [300, 230], cells: [{ open: "home", title: s.name, big: headline(s.headline) }] };
-    },
-    about() {
-      const s = S();
-      return { weight: 2.1, need: [220, 230], cells: [
-        { open: "about", title: s.location || T.about, sub: String(s.about || "").split(/\n\n/)[0], weight: 2 },
-        ...(s.now || []).filter(n => n.value !== s.location).map(n => ({ open: "about", title: n.label, sub: n.value })),
-      ] };
-    },
-    projects() {
-      const list = projects();
-      return { weight: 2, need: [220, 190], side: list.length > 1 ? list.length : "", empty: T.noProjects,
-        cells: list.map(p => ({ open: `project/${p.slug}`, title: p.title, sub: p.summary })) };
-    },
-    writing() {
-      const list = posts();
-      return { weight: list.length ? 2 : 1.1, need: [150, 130], side: list.length || "", empty: T.noPosts,
-        cells: list.slice(0, 6).map(p => ({ open: `post/${p.slug}`, title: p.title, sub: p.summary })) };
-    },
-    coffee() {
-      const list = gear();
-      return { weight: 4, need: [270, 230], side: list.length ? T.pieces(list.length) : "", empty: T.noGear,
-        cells: list.map(g => ({ open: `gear/${g.slug}`, title: g.name, photo: g.image, weight: g.featured ? 2 : 1 })) };
-    },
-    services() {
-      const list = services();
-      return { weight: 2.4, need: [230, 220], side: list.length ? T.sessions(list.length) : "", empty: T.noServices,
-        cells: list.map(sv => ({ open: `service/${sv.slug}`, title: sv.title, sub: sv.duration })) };
-    },
-    resume() {
-      const jobs = S().resume || [], spans = jobs.map((_, i) => monthsOf(englishResume()[i]?.when)), known = spans.filter(Boolean);
-      // The chart runs over whole years, from the first job to the last.
-      const first = Math.floor(Math.min(...known.map(m => m[0])) / 12), end = Math.floor(Math.max(...known.map(m => m[1])) / 12) + 1;
-      const share = months => months / ((end - first) * 12) * 100;
-      return { weight: 3.2, need: [250, 230], side: known.length ? `${first}–${end - 1}` : "", years: known.length ? end - first : 1,
-        cells: jobs.map((j, i) => ({ open: "resume", anchor: `job-${i}`, title: j.org, sub: String(j.role || "").split(",")[0],
-          from: spans[i] ? share(spans[i][0] - first * 12) : 0, long: spans[i] ? share(spans[i][1] - spans[i][0] + 1) : 100 })) };
-    },
-    contact() {
-      const s = S();
-      return { weight: 1.6, need: [190, 150], cells: [
-        ...(s.email ? [{ href: `mailto:${s.email}`, title: T.email, sub: s.email }] : []),
-        ...(s.links || []).map(l => ({ href: l.url, title: l.label, sub: l.handle })),
-      ] };
-    },
-  };
-  return Object.entries(build).map(([id, make]) => {
-    const l = sectionLang(id);
-    const card = withLang(l, () => ({ title: T.files[id], ...make() }));
-    if (!card.cells.length) card.cells = [{ open: id, title: "", sub: card.empty }];
-    return { id, lang: l, ...card };
-  });
+// The parts of the front page. app.js decides how they are arranged.
+const PART = {
+  intro: () => `<p>${esc(headline(S().headline))}</p>`,
+  about() {
+    const s = S(), now = (s.now || []).filter(n => n.value !== s.location);
+    return `<p>${esc(String(s.about || "").split(/\n\n/)[0])}</p>${now.map(n => `<p class="aside"><small>${esc(n.label)}: ${esc(n.value)}</small></p>`).join("")}`;
+  },
+  projects: () => projects().map(p => link(`project/${p.slug}`, p.title, p.summary)).join(" "),
+  services: () => services().map(sv => link(`service/${sv.slug}`, sv.title, sv.duration)).join(" "),
+  coffee() {
+    const list = gear(), shown = list.filter(g => g.image).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)).slice(0, 4);
+    return `<p class="names">${list.map((g, i) => `<a href="#gear/${esc(g.slug)}">${esc(g.name)}${i < list.length - 1 ? "," : ""}</a>`).join(" ")}</p>
+      <p class="pictures">${shown.map(g => `<a href="#gear/${esc(g.slug)}"><img src="${esc(asset(g.image))}" alt="${esc(g.name)}"></a>`).join(" ")}</p>`;
+  },
+  resume: () => (S().resume || []).map((j, i) => {
+    const when = years((DATA.settings?.en?.resume || [])[i]?.when);
+    return link("resume", j.org, [String(j.role || "").split(",")[0], when].filter(Boolean).join(", "));
+  }).join(" "),
+  writing: () => posts().slice(0, 5).map(p => link(`post/${p.slug}`, p.title)).join(" "),
+};
+
+// Sections with nothing in them yet are left out.
+export function parts() {
+  return Object.entries(PART).map(([id, make]) => {
+    const l = sectionLang(id === "intro" ? "home" : id);
+    return withLang(l, () => ({ id, lang: l, title: id === "intro" ? "" : T.files[id], html: make() }));
+  }).filter(p => p.html.trim());
 }

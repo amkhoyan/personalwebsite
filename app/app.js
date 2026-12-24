@@ -1,348 +1,234 @@
-// The front page: a wall of cards, each with its own design, a button that shuffles them, and a panel
-// that a card opens into. Card places, the shuffle and the liquid come from engine.wasm.
-import { T, UI, S, LANGS, lang, setLang, setData, esc, asset } from "./content.js";
-import { cards, page, view } from "./pages.js";
-import { FACES } from "./faces.js";
-import { loadEngine } from "./engine.js";
+// The front page is loose type on a dark yellow ground. "Click me" knocks every word off the
+// page, lets them fall, and sets them again in a new arrangement.
+import { T, S, LANGS, lang, setLang, setData, esc } from "./content.js";
+import { page, parts, view } from "./pages.js";
 
 const $ = id => document.getElementById(id);
-const map = $("map"), panel = $("panel"), panelBody = $("panel-body"), shuffleBtn = $("shuffle"), dock = $("dock");
+const front = $("front"), pageEl = $("page"), ground = $("ground"), button = $("click-me"), root = document.documentElement;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const narrow = () => innerWidth < 760;
-const HEAD = 30, GAP = 6; // a card's title row, and the space between cards
 const between = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
 
-let engine = null;     // null when WebAssembly is missing: the cards then sit in a plain grid
-let deck = [];         // the cards: { id, face, el, cells, tanks, weight, need, rect }
-let flying = null;     // the shuffle under way: { from, to, pile, start, done }
-let size = { w: 0, h: 0 };
-const tanks = new Set(); // every canvas with liquid in it
+/* ---------- Arranging the front page ---------- */
 
-/* ---------- Liquid ---------- */
+// Each arrangement is a class in style.css. The first part listed is set the largest.
+const LAYOUTS = ["stacked", "sided", "centred", "running", "stepped"];
+let mix = { layout: "stacked", order: null, dark: false };
 
-// level and target run from 0 (dry) to 1 (brim).
-function makeTank(canvas, level) {
-  const tank = { canvas, ctx: canvas.getContext("2d"), surface: engine.surface(), level: 0, target: level, rest: level, w: 0, h: 0, shift: Math.floor(Math.random() * 999), wet: false, tilt: 0, hidden: false };
-  tanks.add(tank);
-  return tank;
-}
-function dropTank(tank) { tank.surface.free(); tanks.delete(tank); }
-function sizeTank(tank, w, h, scale) {
-  const cap = Math.min(scale, 1000 / w, Math.sqrt(engine.maxPixels / (w * h)));
-  tank.w = Math.max(2, Math.round(w * cap));
-  tank.h = Math.max(2, Math.round(h * cap));
-  if (tank.canvas.width !== tank.w) tank.canvas.width = tank.w;
-  if (tank.canvas.height !== tank.h) tank.canvas.height = tank.h;
-  tank.wet = true;
-}
-function drawTank(tank, t, steps) {
-  if (tank.hidden || !tank.w) return;
-  tank.level += (tank.target - tank.level) * (1 - Math.pow(0.93, steps));
-  if (tank.level < 0.004 && tank.target === 0) {
-    if (tank.wet) tank.ctx.clearRect(0, 0, tank.w, tank.h);
-    tank.wet = false;
-    return;
+function newMix() {
+  const order = [...mix.order];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
   }
-  tank.wet = true;
-  for (let i = 0; i < steps; i++) tank.surface.step(tank.tilt);
-  tank.surface.paint(tank.ctx, tank.w, tank.h, tank.h * (1 - tank.level), t, tank.shift);
+  // Something else leads every time.
+  if (order[0] === mix.order[0]) order.push(order.shift());
+  return { layout: pick(LAYOUTS.filter(l => l !== mix.layout)), order, dark: !mix.dark };
 }
 
-/* ---------- Building the cards ---------- */
-
-function cellHtml(c, face) {
-  const inner = face.cell(c);
-  return c.href
-    ? `<a class="cell" href="${esc(c.href)}" ${/^https?:/.test(c.href) ? 'target="_blank" rel="noopener"' : ""} title="${esc(c.sub || c.title)}">${inner}</a>`
-    : `<button class="cell" data-open="${esc(c.open)}" ${c.anchor ? `data-anchor="${c.anchor}"` : ""} aria-label="${esc([c.title, c.big || c.sub].filter(Boolean).join(". "))}">${inner}</button>`;
+function arrange() {
+  front.className = "front " + mix.layout;
+  mix.order.forEach((id, i) => {
+    const el = front.querySelector(`[data-part="${id}"]`);
+    if (!el) return;
+    el.dataset.slot = i;
+    front.appendChild(el);
+  });
 }
 
-const pickLevel = () => between(0.78, 0.92);
+// Every word gets a span of its own, so that it can fall on its own.
+function loosen(el) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = [];
+  while (walk.nextNode()) texts.push(walk.currentNode);
+  for (const text of texts) {
+    const bits = text.data.split(/(\s+)/);
+    text.replaceWith(...bits.filter(Boolean).map(bit => {
+      if (!bit.trim()) return " ";
+      const span = document.createElement("span");
+      span.className = "w";
+      span.textContent = bit;
+      return span;
+    }));
+  }
+}
 
-function build() {
-  const old = new Map(deck.map(c => [c.id, c]));
-  deck.forEach(c => c.tanks.forEach(dropTank));
-  map.innerHTML = "";
-  deck = cards().map(card => {
-    const face = FACES[card.id], el = document.createElement("section"), was = old.get(card.id);
-    el.className = "card" + (face.bare ? " solo" : "") + (face.placed ? "" : " rows");
-    el.dataset.card = card.id;
-    el.lang = card.lang;
-    el.setAttribute("aria-label", card.title);
-    if (card.years) el.style.setProperty("--years", card.years);
-    el.innerHTML = `<div class="face front">${face.art || ""}
-        ${face.bare ? "" : `<header><button data-open="${card.id}">${esc(card.title)}</button><span>${esc(card.side ?? "")}</span></header>`}
-        <div class="cells">${card.cells.map(c => cellHtml(c, face)).join("")}</div></div>
-      <div class="face back" aria-hidden="true"><svg viewBox="0 0 24 24">${face.glyph}</svg></div>`;
-    map.appendChild(el);
-    const tanks = [];
-    const cells = [...el.querySelectorAll(".cell")].map((node, i) => {
-      if (face.liquid && engine) {
-        const before = was?.tanks[i], tank = node.tank = makeTank(node.querySelector("canvas"), before?.rest ?? pickLevel());
-        tank.level = before?.level ?? 0;
-        tanks.push(tank);
+function renderFront() {
+  const list = parts();
+  mix.order = mix.order ? [...mix.order.filter(id => list.some(p => p.id === id)), ...list.map(p => p.id).filter(id => !mix.order.includes(id))] : list.map(p => p.id);
+  front.innerHTML = list.map(p => `<section class="part" data-part="${p.id}" lang="${p.lang}">
+    ${p.title ? `<h2><a href="#${p.id}">${esc(p.title)}</a></h2>` : ""}<div class="body">${p.html}</div></section>`).join("");
+  loosen(front);
+  arrange();
+}
+
+/* ---------- The click ---------- */
+
+const FALL = 0.95, RISE = 0.7, GRAVITY = 2600;
+let falling = 0; // the running animation frame, or 0
+
+const INK = { dark: "#dfa91f", light: "#1a1300" }, GROUND = { dark: "#171204", light: "#c9960f" }; // as in style.css
+const side = () => (mix.dark ? "dark" : "light");
+
+function paintGround() {
+  root.classList.toggle("dark", mix.dark);
+  root.classList.remove("spreading");
+  ground.className = "ground";
+  document.querySelector('meta[name="theme-color"]').content = GROUND[side()];
+}
+
+// The new ground spreads out from the button as a growing circle. Whatever it reaches changes
+// colour at that moment, so nothing is ever lost against its background.
+const SPREAD = 0.6;
+function startSpread(hx, hy, flock) {
+  const reach = Math.hypot(Math.max(hx, innerWidth - hx), Math.max(hy, innerHeight - hy)) + 20;
+  const waiting = [...document.querySelectorAll(".who > *, .reach > *, .lang > *")].map(el => {
+    const b = el.getBoundingClientRect();
+    return { el, x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  }).concat(flock);
+  const touched = [];
+  root.classList.add("spreading");
+  ground.className = "ground to-" + side();
+  button.style.setProperty("--ink", INK[side()]);
+  button.style.setProperty("--bg", GROUND[side()]);
+  return {
+    grow(t) {
+      const radius = reach * Math.min(1, t / SPREAD) ** 1.6;
+      ground.style.clipPath = `circle(${radius}px at ${hx}px ${hy}px)`;
+      for (let i = waiting.length - 1; i >= 0; i--) {
+        const p = waiting[i];
+        if (radius < reach && Math.hypot(p.x - hx, p.y - hy) > radius) continue;
+        p.el.style.color = INK[side()];
+        if (p.el.tagName === "IMG") p.el.dataset.on = side();
+        touched.push(p.el);
+        waiting.splice(i, 1);
       }
-      if (face.liquid) node.classList.add("glow", "full");
-      return { ...card.cells[i], node, weight: card.cells[i].weight || 1 };
-    });
-    return { ...card, face, el, cells, tanks, rect: was?.rect };
-  });
+    },
+    end() {
+      paintGround();
+      ground.style.clipPath = "";
+      button.style.removeProperty("--ink");
+      button.style.removeProperty("--bg");
+      touched.forEach(el => { el.style.color = ""; delete el.dataset.on; });
+    },
+  };
 }
 
-/* ---------- Layout ---------- */
-
-function measure() {
-  const w = map.clientWidth;
-  // The button stands taller than the dock; on wide screens the cards stay clear of it.
-  const free = innerHeight - dock.offsetHeight - GAP * 2 - (narrow() ? 0 : 42);
-  // Phones scroll: the cards need more height than one screen has.
-  size = { w, h: narrow() ? Math.max(free, 1240) : Math.max(free, 560) };
-  map.style.height = size.h + "px";
-}
-
-function newPlaces(previous) {
-  const k = narrow() ? 0.8 : Math.min(1.25, Math.max(0.8, size.w / 1440));
-  return engine.deal(deck.map(c => c.weight), deck.map(c => c.need.map(n => n * k)), previous, size.w, size.h, (Math.random() * 2 ** 31) | 1);
-}
-
-// Cells sit inside their card as percentages, so they follow while it changes size.
-// Only the engine's cards need this: the others lay themselves out in CSS.
-function placeCells(card, [, , w, h]) {
-  if (!card.face.placed) return;
-  const iw = w - GAP * 2, ih = h - GAP * 2 - (card.face.bare ? 0 : HEAD);
-  const total = card.cells.reduce((sum, c) => sum + c.weight, 0);
-  // Very small shares are lifted so that every cell can be seen and pressed.
-  const rects = engine.deal(card.cells.map(c => Math.max(c.weight, total * 0.07)), card.cells.map(() => [104, 60]), null, iw, ih, (Math.random() * 2 ** 31) | 1);
-  const scale = Math.min(0.5, Math.sqrt(420000 / (size.w * Math.min(size.h, innerHeight))));
-  card.cells.forEach(({ node }, i) => {
-    const [x, y, cw, ch] = rects[i];
-    node.style.cssText = `left:${x / iw * 100}%;top:${y / ih * 100}%;width:${cw / iw * 100}%;height:${ch / ih * 100}%`;
-    if (node.tank) sizeTank(node.tank, Math.max(4, cw - 4), Math.max(4, ch - 4), scale);
-  });
-}
-
-function pose(card, [x, y, w, h, tilt = 0, turn = 0, order = 0]) {
-  const s = card.el.style;
-  s.width = w - GAP + "px";
-  s.height = h - GAP + "px";
-  s.zIndex = order;
-  s.transform = tilt || turn
-    ? `translate(${x + GAP / 2}px,${y + GAP / 2}px) rotate(${tilt}deg) rotateY(${turn * 180}deg)`
-    : `translate(${x + GAP / 2}px,${y + GAP / 2}px)`;
-  card.el.classList.toggle("down", turn > 0.5);
-}
-
-function settle() {
-  deck.forEach(card => { placeCells(card, card.rect); pose(card, card.rect); });
-}
-
-function relayout() {
-  measure();
-  if (!engine) return;
-  finishFlight();
-  const places = newPlaces(null);
-  deck.forEach((card, i) => { card.rect = places[i]; });
-  settle();
-  if (calm.matches) drawStill();
-}
-
-/* ---------- Shuffle ---------- */
-
-function pile() {
-  const w = narrow() ? 120 : 160, h = w * 1.4;
-  const middle = scrollY + (innerHeight - dock.offsetHeight) / 2 - map.offsetTop;
-  return [(size.w - w) / 2, Math.min(Math.max(middle - h / 2, 0), size.h - h), w, h];
-}
-
-function refill() {
-  deck.forEach(card => card.tanks.forEach(tank => { tank.target = tank.rest = pickLevel(); }));
-}
-
-function shuffle() {
-  if (flying) return;
-  if (!engine) {
-    deck.map(c => c.el).sort(() => Math.random() - 0.5).forEach(el => map.appendChild(el));
-    return;
+function clickMe() {
+  if (falling) return;
+  if (!pageEl.hidden) {
+    // On a section's page: go back to the front, which then falls apart.
+    history.pushState(null, "", location.pathname + location.search);
+    follow();
   }
-  const from = deck.map(c => c.rect), to = newPlaces(from);
+  const pieces = [...front.querySelectorAll(".w, img")];
   if (calm.matches) {
-    deck.forEach((card, i) => { card.rect = to[i]; });
-    refill();
-    settle();
-    drawStill();
+    mix = newMix();
+    arrange();
+    paintGround();
+    scrollTo(0, 0);
     return;
   }
-  launch(from, to, 0);
-}
 
-// `skip` starts part-way: the first visit opens with the deck already gathered.
-function launch(from, to, skip) {
-  flying = { from, to, pile: pile(), start: performance.now() - skip * 1000, length: engine.flightTime(deck.length), swapped: false };
-  flying.half = flying.length - 0.56 - 0.045 * deck.length - 0.2; // face down, mid-riffle
-  map.classList.add("flying");
-  shuffleBtn.setAttribute("aria-disabled", "true");
-  fruit.target = 0.12;
-  fruit.surface.poke(Math.random(), -5);
-}
+  const before = pieces.map(el => el.getBoundingClientRect());
+  mix = newMix();
+  arrange();
+  scrollTo({ top: 0, behavior: "instant" });
+  const after = pieces.map(el => el.getBoundingClientRect());
 
-function finishFlight() {
-  if (!flying) return;
-  if (!flying.swapped) swapFaces();
-  deck.forEach((card, i) => { card.rect = flying.to[i]; pose(card, card.rect); });
-  flying = null;
-  map.classList.remove("flying");
-  shuffleBtn.removeAttribute("aria-disabled");
-  fruit.target = fruit.rest;
-}
-
-// While every card is face down, its cells quietly take their new places, empty.
-function swapFaces() {
-  flying.swapped = true;
-  refill();
-  deck.forEach((card, i) => {
-    placeCells(card, flying.to[i]);
-    card.tanks.forEach(tank => { tank.level = 0; tank.surface.still(); });
-  });
-}
-
-function fly(now) {
-  const t = (now - flying.start) / 1000;
-  if (t >= flying.half && !flying.swapped) swapFaces();
-  if (t >= flying.length) return finishFlight();
-  engine.flight(flying.from, flying.to, flying.pile, t).forEach((p, i) => {
-    const card = deck[i], speed = card.lastX == null ? 0 : p[0] - card.lastX;
-    card.lastX = p[0];
-    const landing = flying.swapped && p[5] < 0.5;
-    card.tanks.forEach(tank => {
-      tank.hidden = p[5] >= 0.5;
-      tank.tilt = Math.max(-0.7, Math.min(0.7, -speed * 0.03));
-      if (landing && !card.landed) tank.surface.poke(Math.random(), between(-5, 5));
+  const hit = button.getBoundingClientRect(), hx = hit.left + hit.width / 2, hy = hit.top + hit.height / 2;
+  const floor = innerHeight, wide = root.clientWidth;
+  const seen = r => r.bottom > -40 && r.top < floor + 40;
+  const flock = [];
+  pieces.forEach((el, i) => {
+    const a = before[i], b = after[i];
+    if (!a.width || !b.width || (!seen(a) && !seen(b))) return;
+    const x = a.left + a.width / 2, y = seen(a) ? a.top + a.height / 2 : floor + between(20, 200);
+    const away = Math.atan2(y - hy, x - hx) + between(-0.5, 0.5), push = between(250, 900);
+    flock.push({
+      el, x, y, turn: 0, size: a.height / b.height,
+      vx: Math.cos(away) * push, vy: Math.sin(away) * push * 0.4 - between(250, 850), spin: between(-420, 420),
+      half: a.height / 2, halfWide: a.width / 2, toX: b.left + b.width / 2, toY: b.top + b.height / 2, wait: between(0, 0.28), from: null,
     });
-    card.landed = landing;
-    pose(card, p);
   });
-  fruit.target = 0.12 + (fruit.rest - 0.12) * Math.max(0, (t - flying.half) / (flying.length - flying.half));
+  const place = p => { p.el.style.transform = `translate(${p.x - p.toX}px,${p.y - p.toY}px) rotate(${p.turn}deg) scale(${p.scale ?? p.size})`; };
+  flock.forEach(place);
+  front.classList.add("loose");
+  button.classList.add("hit");
+
+  let start = 0, last = 0, spread = null;
+  const step = now => {
+    start ||= now;
+    const t = (now - start) / 1000, dt = Math.min(0.033, (now - (last || now)) / 1000);
+    last = now;
+    for (const p of flock) {
+      const r = (t - FALL - p.wait) / RISE;
+      if (r < 0) {
+        p.vy += GRAVITY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.turn += p.spin * dt;
+        if (p.y > floor - p.half && p.vy > 0) { p.y = floor - p.half; p.vy *= -0.38; p.vx *= 0.7; p.spin *= 0.5; }
+        if (p.x < p.halfWide && p.vx < 0) { p.x = p.halfWide; p.vx *= -0.6; }
+        if (p.x > wide - p.halfWide && p.vx > 0) { p.x = wide - p.halfWide; p.vx *= -0.6; }
+      } else {
+        p.from ||= { x: p.x, y: p.y, turn: p.turn % 360 };
+        const k = Math.min(1, r), e = 1 - Math.pow(1 - k, 4);
+        p.x = p.from.x + (p.toX - p.from.x) * e;
+        p.y = p.from.y + (p.toY - p.from.y) * e;
+        p.turn = p.from.turn * (1 - e);
+        p.scale = p.size + (1 - p.size) * e;
+      }
+      place(p);
+    }
+    if (t > FALL - 0.15) (spread ||= startSpread(hx, hy, flock)).grow(t - FALL + 0.15);
+    if (t < FALL + 0.28 + RISE) falling = requestAnimationFrame(step);
+    else land();
+  };
+  land = () => {
+    cancelAnimationFrame(falling);
+    spread ? spread.end() : paintGround();
+    falling = 0;
+    flock.forEach(p => { p.el.style.transform = ""; });
+    front.classList.remove("loose");
+    button.classList.remove("hit");
+  };
+  falling = requestAnimationFrame(step);
 }
+let land = () => {}; // puts the words down at once
 
-/* ---------- The loop ---------- */
+/* ---------- Pages behind the links ---------- */
 
-let fruit = null, pool = null; // the liquid in the button, and in the open panel
-let last = 0, lag = 0, odd = false;
-
-function frame(now) {
-  requestAnimationFrame(frame);
-  const wasFlying = !!flying;
-  if (flying) fly(now);
-  if (wasFlying && !flying) deck.forEach(card => { card.lastX = null; card.landed = false; card.tanks.forEach(tank => { tank.hidden = false; tank.tilt = 0; }); });
-  // Liquid is drawn at half the screen's rate, which is plenty for something this thick.
-  odd = !odd;
-  if (odd) return;
-  lag = Math.min(lag + (now - last) * 60 / 1000, 6);
-  last = now;
-  const steps = Math.floor(lag);
-  lag -= steps;
-  if (!steps) return;
-  const t = now / 1000;
-  engine.light(t);
-  drawTank(fruit, t, steps);
-  if (!panel.hidden) drawTank(pool, t, steps);
-  if (!panel.hidden && panel.classList.contains("open")) return; // the cards are covered
-  const top = scrollY - map.offsetTop, bottom = top + innerHeight;
-  deck.forEach(card => {
-    const r = card.rect;
-    if (!flying && r && (r[1] > bottom || r[1] + r[3] < top)) return;
-    card.tanks.forEach(tank => drawTank(tank, t, steps));
-  });
-}
-
-// For visitors who prefer less motion: one still picture.
-function drawStill() {
-  engine.light(4);
-  for (const tank of tanks) {
-    if (tank === pool && panel.hidden) continue;
-    tank.level = tank.target;
-    tank.wet = true;
-    drawTank(tank, 4, 1);
-  }
-}
-
-/* ---------- Opening a card ---------- */
-
-let openId = null, opener = null, closing = null;
-const cardFor = id => deck.find(c => c.id === ({ project: "projects", post: "writing", gear: "coffee", service: "services" }[id.split("/")[0]] || id));
-
-function fillPanel(id, anchor) {
-  const p = page(id);
-  $("panel-title").textContent = p.title;
-  panelBody.lang = p.lang;
-  panelBody.innerHTML = p.html;
-  panel.dataset.page = id;
-  panelBody.scrollTop = 0;
-  if (anchor) document.getElementById(anchor)?.scrollIntoView();
-}
-
-function clipFrom(el) {
-  const box = panel.getBoundingClientRect(), r = (el || shuffleBtn).getBoundingClientRect();
-  const side = n => Math.max(0, n) + "px";
-  return `inset(${side(r.top - box.top)} ${side(box.right - r.right)} ${side(box.bottom - r.bottom)} ${side(r.left - box.left)} round 8px)`;
-}
-const FULL = "inset(0px 0px 0px 0px round 12px)";
-const animate = (frames, ms) => panel.animate(frames, { duration: calm.matches ? 0 : ms, easing: "cubic-bezier(.3,.9,.25,1)", fill: "both" });
-
-function openPage(id, from, anchor) {
-  if (!page(id)) return closePage();
-  const fresh = !openId;
-  if (closing) { closing.cancel(); closing = null; }
-  openId = id;
-  if (!fresh) return fillPanel(id, anchor), panel.focus({ preventScroll: true });
-  finishFlight();
-  opener = from || cardFor(id)?.el.querySelector("[data-open]");
-  panel.hidden = false;
-  fillPanel(id, anchor);
-  map.inert = true;
-  document.body.classList.add("reading");
-  if (engine) {
-    sizeTank(pool, panel.clientWidth, panel.clientHeight, 0.4);
-    pool.level = 1; // it starts as a full card and drains to a puddle
-    pool.target = 0.05;
-    pool.surface.still();
-    pool.surface.poke(Math.random(), 5);
-    if (calm.matches) drawStill();
-  }
-  const source = from?.closest(".cell") || cardFor(id)?.el;
-  animate([{ clipPath: clipFrom(source) }, { clipPath: FULL }], 520).finished.then(() => { if (openId) panel.classList.add("open"); }, () => {});
-  panel.focus({ preventScroll: true });
-}
-
-function closePage() {
-  if (!openId) return;
-  const id = openId;
-  openId = null;
-  panel.classList.remove("open");
-  map.inert = false;
-  document.body.classList.remove("reading");
-  const target = opener?.isConnected ? opener.closest(".cell") || opener.closest(".card") : cardFor(id)?.el;
-  if (pool) pool.target = 1;
-  const anim = closing = animate([{ clipPath: FULL, opacity: 1 }, { clipPath: clipFrom(target), opacity: 1, offset: 0.85 }, { clipPath: clipFrom(target), opacity: 0 }], 380);
-  anim.finished.then(() => {
-    if (closing !== anim) return;
-    closing = null;
-    panel.hidden = true;
-    anim.cancel();
-  }, () => {});
-  if (opener?.isConnected) opener.focus({ preventScroll: true });
-}
-
-// The address says what is open, so links can be shared and the back button closes a card.
 const currentId = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
-function go(id, from, anchor) {
-  if (id === openId) return anchor && document.getElementById(anchor)?.scrollIntoView();
-  history.pushState(null, "", id ? "#" + id : location.pathname + location.search);
-  id ? openPage(id, from, anchor) : closePage();
+let shown = "", frontScroll = 0;
+
+function showPage(id) {
+  const p = page(id);
+  pageEl.lang = p.lang;
+  pageEl.innerHTML = `${id.includes("/") ? "" : `<a class="link back" href="#">${esc(T.goHome)}</a>`}${p.html}`;
+  pageEl.dataset.page = id;
 }
-const follow = () => { const id = currentId(); if (id !== (openId || "")) id ? openPage(id) : closePage(); };
-addEventListener("popstate", follow);
+
+// The address says what is open, so links can be shared and the back button works.
+function follow() {
+  const id = currentId(), known = id && id !== "home" && page(id);
+  if (known) {
+    if (falling) land();
+    if (!shown) frontScroll = scrollY;
+    shown = id;
+    showPage(id);
+    front.hidden = true;
+    pageEl.hidden = false;
+    scrollTo({ top: 0, behavior: "instant" });
+    pageEl.focus({ preventScroll: true });
+  } else {
+    pageEl.hidden = true;
+    front.hidden = false;
+    if (shown) scrollTo({ top: frontScroll, behavior: "instant" });
+    shown = "";
+  }
+}
 addEventListener("hashchange", follow);
+addEventListener("popstate", follow);
 
 function lightbox(src, caption) {
   const box = document.createElement("dialog");
@@ -354,120 +240,68 @@ function lightbox(src, caption) {
   box.showModal();
 }
 
-/* ---------- Labels and language ---------- */
+/* ---------- Header and language ---------- */
 
-function renderDock() {
-  const s = S();
-  document.documentElement.lang = lang;
+function renderTop() {
+  const s = S(), external = 'target="_blank" rel="noopener"';
+  root.lang = lang;
   document.title = s.name || "";
-  dock.querySelector(".who").innerHTML = `<b>${esc(s.name)}</b><span>${esc(s.location || "")}</span>`;
-  dock.querySelector(".shuffle-label").textContent = T.shuffle;
-  shuffleBtn.setAttribute("aria-label", T.shuffleHint);
-  $("close").setAttribute("aria-label", T.close);
-  dock.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  // "Product Manager · Mobile · …" -> "Product Manager"
+  const role = String(s.resume_title || "").split("·")[0].trim();
+  $("who").innerHTML = `<a href="#">${esc(s.name)}</a><span>${esc([role, s.location].filter(Boolean).join(", "))}</span>`;
+  $("reach").innerHTML = `${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : ""}${(s.links || []).map(l => `<a href="${esc(l.url)}" ${external}>${esc(l.label)}</a>`).join("")}`;
+  button.querySelector("span").textContent = T.clickMe;
+  document.querySelectorAll(".lang [data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
 }
 
 function switchLang(next) {
   if (!LANGS.includes(next) || next === lang) return;
+  if (falling) land();
   setLang(next);
   const url = new URL(location.href);
   url.searchParams.set("lang", lang);
   history.replaceState(null, "", url);
-  finishFlight();
-  renderDock();
-  build();
-  if (engine) { settle(); if (calm.matches) drawStill(); }
-  if (openId) fillPanel(openId);
+  renderTop();
+  renderFront();
+  if (shown) showPage(shown);
 }
-
-/* ---------- Events ---------- */
 
 document.addEventListener("click", e => {
   const hit = sel => e.target.closest(sel);
   let el;
   if ((el = hit("[data-lang]"))) return switchLang(el.dataset.lang);
-  if (hit("#close")) return go("");
-  if (hit("#shuffle")) {
-    if (openId) go("");
-    return shuffle();
-  }
+  if (hit("#click-me")) return clickMe();
   if (hit("[data-print]")) return print();
   if ((el = hit("[data-src]"))) return lightbox(el.dataset.src, el.dataset.caption);
-  if ((el = hit("[data-filter]"))) { view.projectFilter = el.dataset.filter; return fillPanel(openId); }
-  if ((el = hit("[data-coffee-tab]"))) { view.coffeeTab = el.dataset.coffeeTab; return fillPanel(openId); }
-  if (flying && hit(".card")) return e.preventDefault();
-  if ((el = hit("[data-open]"))) return go(el.dataset.open, el.closest(".map, .dock") ? el : null, el.dataset.anchor);
-  // The rest of a card opens its section.
-  if ((el = hit(".card")) && !hit("a")) go(el.dataset.card, el.querySelector("[data-open]"));
-});
-
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && openId && !document.querySelector("dialog[open]")) go("");
-  if (e.key === "Tab" && openId) {
-    // Keep the focus inside the open card.
-    const stops = [...panel.querySelectorAll("a[href], button")];
-    const first = stops[0], end = stops[stops.length - 1], at = document.activeElement;
-    if (e.shiftKey && (at === first || at === panel)) { e.preventDefault(); end.focus(); }
-    else if (!e.shiftKey && at === end) { e.preventDefault(); first.focus(); }
+  if ((el = hit("[data-filter]"))) { view.projectFilter = el.dataset.filter; return showPage(shown); }
+  if ((el = hit("[data-coffee-tab]"))) { view.coffeeTab = el.dataset.coffeeTab; return showPage(shown); }
+  if ((el = hit('a[href="#"]'))) {
+    e.preventDefault();
+    if (!shown) return scrollTo({ top: 0, behavior: calm.matches ? "instant" : "smooth" });
+    history.pushState(null, "", location.pathname + location.search);
+    follow();
   }
 });
-
-// Pointing at a tank fills it to the brim and stirs it.
-const brim = node => { if (node?.tank && !calm.matches) { node.tank.target = 0.97; } };
-const ebb = node => { if (node?.tank && !calm.matches) { node.tank.target = node.tank.rest; } };
-map.addEventListener("pointerover", e => { const c = e.target.closest(".cell"); if (c && !c.contains(e.relatedTarget)) brim(c); });
-map.addEventListener("pointerout", e => { const c = e.target.closest(".cell"); if (c && !c.contains(e.relatedTarget)) ebb(c); });
-map.addEventListener("focusin", e => brim(e.target.closest(".cell")));
-map.addEventListener("focusout", e => ebb(e.target.closest(".cell")));
-map.addEventListener("pointermove", e => {
-  const c = e.target.closest(".cell");
-  if (!c?.tank || calm.matches) return;
-  const r = c.getBoundingClientRect();
-  c.tank.surface.poke((e.clientX - r.left) / r.width, Math.max(-1.2, Math.min(1.2, e.movementY * 0.12 || Math.abs(e.movementX) * 0.05)));
-});
-shuffleBtn.addEventListener("pointerenter", () => { if (fruit && !calm.matches) fruit.surface.poke(Math.random(), 3); });
-
-let resizeTimer;
-addEventListener("resize", () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    // Phone browsers resize when their address bar hides. That should not move the cards.
-    if (map.clientWidth === size.w && (narrow() || Math.abs(innerHeight - lastHeight) < 2)) return;
-    lastHeight = innerHeight;
-    relayout();
-    if (openId && pool) { sizeTank(pool, panel.clientWidth, panel.clientHeight, 0.4); if (calm.matches) drawStill(); }
-  }, 120);
-});
-let lastHeight = innerHeight;
+addEventListener("resize", () => { if (falling) land(); });
 
 /* ---------- Start ---------- */
 
-async function start() {
-  document.getElementById("prerender")?.remove();
-  renderDock();
-  const content = fetch("content/index.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  const engineReady = loadEngine().catch(err => (console.warn("Cards will stay still:", err), null));
-  try {
-    setData(await content);
-  } catch (err) {
-    console.error(err);
-    map.innerHTML = `<p class="status">${esc(T.loadError)}</p>`;
-    return;
-  }
-  engine = await engineReady;
-  document.body.classList.toggle("plain", !engine);
-  renderDock();
-  if (!engine) { build(); follow(); return; }
+// The button's edge: a burst of soft points.
+$("burst").setAttribute("d", Array.from({ length: 197 }, (_, i) => {
+  const a = i / 196 * Math.PI * 2, r = 88 + 9 * Math.cos(a * 14);
+  return `${i ? "L" : "M"}${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+}).join("") + "Z");
 
-  fruit = makeTank(shuffleBtn.querySelector("canvas"), 0.8);
-  sizeTank(fruit, 96, 96, 1);
-  pool = makeTank(panel.querySelector("canvas"), 0);
-  build();
-  relayout();
-  const landing = currentId() && page(currentId());
-  if (landing) openPage(currentId());
-  else if (!calm.matches) launch(deck.map(c => c.rect), deck.map(c => c.rect), 0.38 + 0.045 * deck.length);
-  if (calm.matches) drawStill();
-  else requestAnimationFrame(now => { last = now; frame(now); });
+$("prerender")?.remove();
+renderTop();
+try {
+  const res = await fetch("content/index.json", { cache: "no-cache" });
+  if (!res.ok) throw new Error(res.status);
+  setData(await res.json());
+  renderTop();
+  renderFront();
+  follow();
+} catch (err) {
+  console.error(err);
+  front.innerHTML = `<p>${esc(T.loadError)}</p>`;
 }
-start();
