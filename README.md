@@ -88,3 +88,9 @@ Once the domain checks out, tick **Enforce HTTPS**.
 the home page or sitemap). Don't edit it here: in the `gym` repo run `npm run deploy:site`, then commit `gym/` in
 this repo. `404.html` sends deep links such as `/gym/plan` back to the app, and shows a plain "not found" page
 for everything else.
+
+## Nardi at `/nardi`
+
+`nardi/` is the built output of the browser version in the [`blood`](https://github.com/amkhoyan/blood) repo. It is not
+linked from the home page or sitemap. Don't edit it here: in the `blood` repo run `sh web/build.sh`, then replace
+`nardi/` in this repo with the contents of `web/dist/`.
