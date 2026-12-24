@@ -1,7 +1,8 @@
-// The front page: a wall of cards filled with liquid, a button that shuffles them, and a panel
+// The front page: a wall of cards, each with its own design, a button that shuffles them, and a panel
 // that a card opens into. Card places, the shuffle and the liquid come from engine.wasm.
 import { T, UI, S, LANGS, lang, setLang, setData, esc, asset } from "./content.js";
 import { cards, page, view } from "./pages.js";
+import { FACES } from "./faces.js";
 import { loadEngine } from "./engine.js";
 
 const $ = id => document.getElementById(id);
@@ -12,7 +13,7 @@ const HEAD = 30, GAP = 6; // a card's title row, and the space between cards
 const between = (a, b) => a + Math.random() * (b - a);
 
 let engine = null;     // null when WebAssembly is missing: the cards then sit in a plain grid
-let deck = [];         // the cards: { id, el, cells, weight, need, rect }
+let deck = [];         // the cards: { id, face, el, cells, tanks, weight, need, rect }
 let flying = null;     // the shuffle under way: { from, to, pile, start, done }
 let size = { w: 0, h: 0 };
 const tanks = new Set(); // every canvas with liquid in it
@@ -21,7 +22,7 @@ const tanks = new Set(); // every canvas with liquid in it
 
 // level and target run from 0 (dry) to 1 (brim).
 function makeTank(canvas, level) {
-  const tank = { canvas, ctx: canvas.getContext("2d"), surface: engine.surface(), level: 0, target: level, rest: level, w: 0, h: 0, shift: Math.floor(Math.random() * 999), wet: false, tilt: 0, busy: 0, hidden: false };
+  const tank = { canvas, ctx: canvas.getContext("2d"), surface: engine.surface(), level: 0, target: level, rest: level, w: 0, h: 0, shift: Math.floor(Math.random() * 999), wet: false, tilt: 0, hidden: false };
   tanks.add(tank);
   return tank;
 }
@@ -49,44 +50,42 @@ function drawTank(tank, t, steps) {
 
 /* ---------- Building the cards ---------- */
 
-function cellHtml(c) {
-  const inner = `<span class="tank"><canvas aria-hidden="true"></canvas>${c.photo ? `<img src="${esc(asset(c.photo))}" alt="" draggable="false">` : ""}</span>
-    <span class="text">${c.title ? `<b>${esc(c.title)}</b>` : ""}${c.big ? `<strong>${esc(c.big)}</strong>` : ""}${c.sub ? `<span>${esc(c.sub)}</span>` : ""}</span>`;
+function cellHtml(c, face) {
+  const inner = face.cell(c);
   return c.href
     ? `<a class="cell" href="${esc(c.href)}" ${/^https?:/.test(c.href) ? 'target="_blank" rel="noopener"' : ""} title="${esc(c.sub || c.title)}">${inner}</a>`
     : `<button class="cell" data-open="${esc(c.open)}" ${c.anchor ? `data-anchor="${c.anchor}"` : ""} aria-label="${esc([c.title, c.big || c.sub].filter(Boolean).join(". "))}">${inner}</button>`;
 }
 
-const pickLevel = c => (c.dry ? 0 : c.full ? between(0.84, 0.92) : Math.random() < 0.62 ? between(0.6, 0.93) : Math.random() < 0.4 ? between(0.08, 0.2) : 0);
+const pickLevel = () => between(0.78, 0.92);
 
 function build() {
   const old = new Map(deck.map(c => [c.id, c]));
-  deck.forEach(c => c.cells.forEach(x => x.tank && dropTank(x.tank)));
+  deck.forEach(c => c.tanks.forEach(dropTank));
   map.innerHTML = "";
   deck = cards().map(card => {
-    const el = document.createElement("section");
-    el.className = "card" + (card.solo ? " solo" : "");
+    const face = FACES[card.id], el = document.createElement("section"), was = old.get(card.id);
+    el.className = "card" + (face.bare ? " solo" : "") + (face.placed ? "" : " rows");
     el.dataset.card = card.id;
     el.lang = card.lang;
     el.setAttribute("aria-label", card.title);
-    el.innerHTML = `<div class="face front">
-        ${card.solo ? "" : `<header><button data-open="${card.id}">${esc(card.title)}</button><span>${esc(card.side ?? "")}</span></header>`}
-        <div class="cells">${card.cells.map(cellHtml).join("")}</div></div>
-      <div class="face back" aria-hidden="true"><svg viewBox="0 0 100 120"><path d="M38 34 30 10l14 9 6-13 6 13 14-9-8 24a38 38 0 1 1-24 0Z"/></svg></div>`;
+    if (card.years) el.style.setProperty("--years", card.years);
+    el.innerHTML = `<div class="face front">${face.art || ""}
+        ${face.bare ? "" : `<header><button data-open="${card.id}">${esc(card.title)}</button><span>${esc(card.side ?? "")}</span></header>`}
+        <div class="cells">${card.cells.map(c => cellHtml(c, face)).join("")}</div></div>
+      <div class="face back" aria-hidden="true"><svg viewBox="0 0 24 24">${face.glyph}</svg></div>`;
     map.appendChild(el);
-    const was = old.get(card.id);
+    const tanks = [];
     const cells = [...el.querySelectorAll(".cell")].map((node, i) => {
-      const c = card.cells[i], level = was?.cells[i]?.level ?? pickLevel(c);
-      const cell = { ...c, node, level, weight: c.weight || 1 };
-      if (engine) {
-        cell.tank = makeTank(node.querySelector("canvas"), level);
-        node.tank = cell.tank;
-        cell.tank.level = was?.cells[i]?.tank?.level ?? 0;
-      } else if (level > 0.3) node.classList.add("full");
-      node.classList.toggle("glow", level > 0.5);
-      return cell;
+      if (face.liquid && engine) {
+        const before = was?.tanks[i], tank = node.tank = makeTank(node.querySelector("canvas"), before?.rest ?? pickLevel());
+        tank.level = before?.level ?? 0;
+        tanks.push(tank);
+      }
+      if (face.liquid) node.classList.add("glow", "full");
+      return { ...card.cells[i], node, weight: card.cells[i].weight || 1 };
     });
-    return { ...card, el, cells, rect: was?.rect };
+    return { ...card, face, el, cells, tanks, rect: was?.rect };
   });
 }
 
@@ -107,16 +106,18 @@ function newPlaces(previous) {
 }
 
 // Cells sit inside their card as percentages, so they follow while it changes size.
+// Only the engine's cards need this: the others lay themselves out in CSS.
 function placeCells(card, [, , w, h]) {
-  const iw = w - GAP * 2, ih = h - GAP * 2 - (card.solo ? 0 : HEAD);
+  if (!card.face.placed) return;
+  const iw = w - GAP * 2, ih = h - GAP * 2 - (card.face.bare ? 0 : HEAD);
   const total = card.cells.reduce((sum, c) => sum + c.weight, 0);
   // Very small shares are lifted so that every cell can be seen and pressed.
   const rects = engine.deal(card.cells.map(c => Math.max(c.weight, total * 0.07)), card.cells.map(() => [104, 60]), null, iw, ih, (Math.random() * 2 ** 31) | 1);
   const scale = Math.min(0.5, Math.sqrt(420000 / (size.w * Math.min(size.h, innerHeight))));
-  card.cells.forEach(({ node, tank }, i) => {
+  card.cells.forEach(({ node }, i) => {
     const [x, y, cw, ch] = rects[i];
     node.style.cssText = `left:${x / iw * 100}%;top:${y / ih * 100}%;width:${cw / iw * 100}%;height:${ch / ih * 100}%`;
-    sizeTank(tank, Math.max(4, cw - 4), Math.max(4, ch - 4), scale);
+    if (node.tank) sizeTank(node.tank, Math.max(4, cw - 4), Math.max(4, ch - 4), scale);
   });
 }
 
@@ -154,11 +155,7 @@ function pile() {
 }
 
 function refill() {
-  deck.forEach(card => card.cells.forEach(cell => {
-    cell.level = pickLevel(cell);
-    cell.node.classList.toggle("glow", cell.level > 0.5);
-    if (cell.tank) { cell.tank.target = cell.tank.rest = cell.level; }
-  }));
+  deck.forEach(card => card.tanks.forEach(tank => { tank.target = tank.rest = pickLevel(); }));
 }
 
 function shuffle() {
@@ -204,7 +201,7 @@ function swapFaces() {
   refill();
   deck.forEach((card, i) => {
     placeCells(card, flying.to[i]);
-    card.cells.forEach(c => { c.tank.level = 0; c.tank.surface.still(); });
+    card.tanks.forEach(tank => { tank.level = 0; tank.surface.still(); });
   });
 }
 
@@ -216,10 +213,10 @@ function fly(now) {
     const card = deck[i], speed = card.lastX == null ? 0 : p[0] - card.lastX;
     card.lastX = p[0];
     const landing = flying.swapped && p[5] < 0.5;
-    card.cells.forEach(c => {
-      c.tank.hidden = p[5] >= 0.5;
-      c.tank.tilt = Math.max(-0.7, Math.min(0.7, -speed * 0.03));
-      if (landing && !card.landed && c.tank.target > 0) c.tank.surface.poke(Math.random(), between(-5, 5));
+    card.tanks.forEach(tank => {
+      tank.hidden = p[5] >= 0.5;
+      tank.tilt = Math.max(-0.7, Math.min(0.7, -speed * 0.03));
+      if (landing && !card.landed) tank.surface.poke(Math.random(), between(-5, 5));
     });
     card.landed = landing;
     pose(card, p);
@@ -236,7 +233,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const wasFlying = !!flying;
   if (flying) fly(now);
-  if (wasFlying && !flying) deck.forEach(card => { card.lastX = null; card.landed = false; card.cells.forEach(c => { c.tank.hidden = false; c.tank.tilt = 0; }); });
+  if (wasFlying && !flying) deck.forEach(card => { card.lastX = null; card.landed = false; card.tanks.forEach(tank => { tank.hidden = false; tank.tilt = 0; }); });
   // Liquid is drawn at half the screen's rate, which is plenty for something this thick.
   odd = !odd;
   if (odd) return;
@@ -254,7 +251,7 @@ function frame(now) {
   deck.forEach(card => {
     const r = card.rect;
     if (!flying && r && (r[1] > bottom || r[1] + r[3] < top)) return;
-    card.cells.forEach(c => drawTank(c.tank, t, steps));
+    card.tanks.forEach(tank => drawTank(tank, t, steps));
   });
 }
 
@@ -415,9 +412,9 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// Pointing at a cell fills it to the brim and stirs it.
-const brim = node => { if (node?.tank && !calm.matches) { node.tank.target = 0.97; node.classList.add("glow"); } };
-const ebb = node => { if (node?.tank && !calm.matches) { node.tank.target = node.tank.rest; node.classList.toggle("glow", node.tank.rest > 0.5); } };
+// Pointing at a tank fills it to the brim and stirs it.
+const brim = node => { if (node?.tank && !calm.matches) { node.tank.target = 0.97; } };
+const ebb = node => { if (node?.tank && !calm.matches) { node.tank.target = node.tank.rest; } };
 map.addEventListener("pointerover", e => { const c = e.target.closest(".cell"); if (c && !c.contains(e.relatedTarget)) brim(c); });
 map.addEventListener("pointerout", e => { const c = e.target.closest(".cell"); if (c && !c.contains(e.relatedTarget)) ebb(c); });
 map.addEventListener("focusin", e => brim(e.target.closest(".cell")));

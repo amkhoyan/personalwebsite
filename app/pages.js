@@ -149,38 +149,37 @@ export function page(id) {
 /* ---------- The cards on the front page ---------- */
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-// "Oct 2024 — Jun 2026" -> 20. A job's cell is roughly as big as the time spent there.
-function monthsWorked(when) {
+// "Oct 2024 — Jun 2026" -> its first and last month, counted from year 0. Null if there are no dates.
+function monthsOf(when) {
   const dates = [...String(when || "").matchAll(/([a-z]{3})[a-z]*\.? (\d{4})/gi)].map(m => +m[2] * 12 + Math.max(0, MONTHS.indexOf(m[1].toLowerCase())));
-  if (!dates.length) return 24;
-  const now = new Date(), end = dates[1] ?? now.getFullYear() * 12 + now.getMonth();
-  return Math.max(6, end - dates[0]);
+  const now = new Date();
+  return dates.length ? [dates[0], dates[1] ?? now.getFullYear() * 12 + now.getMonth()] : null;
 }
 const englishResume = () => DATA.settings?.en?.resume || [];
 
 // One card per section. weight is its share of the page, need its smallest useful size, and
-// cells are the things inside it. `full: true` keeps a cell filled whatever the shuffle says.
+// cells are the things inside it. How each card looks is in faces.js and style.css.
 export function cards() {
   const build = {
     home() {
       const s = S();
-      return { weight: 5, need: [300, 230], solo: true, cells: [{ open: "home", title: s.name, big: headline(s.headline), full: true }] };
+      return { weight: 5, need: [300, 230], cells: [{ open: "home", title: s.name, big: headline(s.headline) }] };
     },
     about() {
       const s = S();
-      return { weight: 2.1, need: [200, 170], cells: [
+      return { weight: 2.1, need: [220, 230], cells: [
         { open: "about", title: s.location || T.about, sub: String(s.about || "").split(/\n\n/)[0], weight: 2 },
         ...(s.now || []).filter(n => n.value !== s.location).map(n => ({ open: "about", title: n.label, sub: n.value })),
       ] };
     },
     projects() {
       const list = projects();
-      return { weight: 1.8, need: [180, 160], side: list.length > 1 ? list.length : "", empty: T.noProjects,
-        cells: list.map(p => ({ open: `project/${p.slug}`, title: p.title, sub: p.summary, photo: p.image, full: list.length === 1 })) };
+      return { weight: 2, need: [220, 190], side: list.length > 1 ? list.length : "", empty: T.noProjects,
+        cells: list.map(p => ({ open: `project/${p.slug}`, title: p.title, sub: p.summary })) };
     },
     writing() {
       const list = posts();
-      return { weight: list.length ? 2 : 0.9, need: [130, 110], side: list.length || "", empty: T.noPosts,
+      return { weight: list.length ? 2 : 1.1, need: [150, 130], side: list.length || "", empty: T.noPosts,
         cells: list.slice(0, 6).map(p => ({ open: `post/${p.slug}`, title: p.title, sub: p.summary })) };
     },
     coffee() {
@@ -190,17 +189,21 @@ export function cards() {
     },
     services() {
       const list = services();
-      return { weight: 2.4, need: [210, 190], side: list.length ? T.sessions(list.length) : "", empty: T.noServices,
+      return { weight: 2.4, need: [230, 220], side: list.length ? T.sessions(list.length) : "", empty: T.noServices,
         cells: list.map(sv => ({ open: `service/${sv.slug}`, title: sv.title, sub: sv.duration })) };
     },
     resume() {
-      const jobs = S().resume || [], years = englishResume().flatMap(j => String(j.when).match(/\d{4}/g) || []);
-      return { weight: 3.2, need: [230, 210], side: years.length ? `${Math.min(...years)}–${Math.max(...years)}` : "",
-        cells: jobs.map((j, i) => ({ open: "resume", anchor: `job-${i}`, title: j.org, sub: String(j.role || "").split(",")[0], weight: monthsWorked(englishResume()[i]?.when) })) };
+      const jobs = S().resume || [], spans = jobs.map((_, i) => monthsOf(englishResume()[i]?.when)), known = spans.filter(Boolean);
+      // The chart runs over whole years, from the first job to the last.
+      const first = Math.floor(Math.min(...known.map(m => m[0])) / 12), end = Math.floor(Math.max(...known.map(m => m[1])) / 12) + 1;
+      const share = months => months / ((end - first) * 12) * 100;
+      return { weight: 3.2, need: [250, 230], side: known.length ? `${first}–${end - 1}` : "", years: known.length ? end - first : 1,
+        cells: jobs.map((j, i) => ({ open: "resume", anchor: `job-${i}`, title: j.org, sub: String(j.role || "").split(",")[0],
+          from: spans[i] ? share(spans[i][0] - first * 12) : 0, long: spans[i] ? share(spans[i][1] - spans[i][0] + 1) : 100 })) };
     },
     contact() {
       const s = S();
-      return { weight: 1.3, need: [170, 120], cells: [
+      return { weight: 1.6, need: [190, 150], cells: [
         ...(s.email ? [{ href: `mailto:${s.email}`, title: T.email, sub: s.email }] : []),
         ...(s.links || []).map(l => ({ href: l.url, title: l.label, sub: l.handle })),
       ] };
@@ -209,7 +212,7 @@ export function cards() {
   return Object.entries(build).map(([id, make]) => {
     const l = sectionLang(id);
     const card = withLang(l, () => ({ title: T.files[id], ...make() }));
-    if (!card.cells.length) card.cells = [{ open: id, title: "", sub: card.empty, dry: true }];
+    if (!card.cells.length) card.cells = [{ open: id, title: "", sub: card.empty }];
     return { id, lang: l, ...card };
   });
 }

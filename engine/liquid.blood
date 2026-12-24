@@ -90,9 +90,9 @@ pub fn paint(mut px: [u32], w: u32, rest: f32, h: [f32], tile: [f32], t: f32, sx
             let glow = 1.0 / (1.0 + d * d * 0.35)
             let web = tile[web_row + ((x + sx.to_u64()) & mask)]
             let shine = web * body * body * std.f32.min(under * 0.08, 1.0)
-            let r = channel(34.0 + 176.0 * body + 40.0 * shine + 90.0 * glow)
-            let g = channel(3.0 + 37.0 * body * body + 42.0 * shine + 110.0 * glow)
-            let b = channel(8.0 + 37.0 * body + 36.0 * shine + 92.0 * glow)
+            let r = channel(38.0 + 158.0 * body + 44.0 * shine + 70.0 * glow)
+            let g = channel(20.0 + 114.0 * body + 48.0 * shine + 80.0 * glow)
+            let b = channel(2.0 + 8.0 * body + 26.0 * shine + 70.0 * glow)
             let a = channel((d + 1.0) * 255.0)
             px[i] = r | (g << 8) | (b << 16) | (a << 24)
         }

@@ -1,6 +1,6 @@
 # Personal website
 
-A personal site made of cards filled with liquid, and a pomegranate button that shuffles them, in English and Armenian, edited through a CMS ([Sveltia CMS](https://sveltiacms.app)) at `/admin`. Hosted for free on GitHub Pages.
+A personal site made of cards, one design per section, and a button that shuffles them, in English and Armenian, edited through a CMS ([Sveltia CMS](https://sveltiacms.app)) at `/admin`. Hosted for free on GitHub Pages.
 
 ## Editing content (no code needed)
 
@@ -51,7 +51,7 @@ npm run dev
 
 ```
 index.html            the page itself
-app/                  design (style.css), interface text in EN/HY (content.js), pages and cards (pages.js, app.js)
+app/                  design (style.css), interface text in EN/HY (content.js), pages and cards (pages.js, faces.js, app.js)
 app/engine.wasm       liquid, card layout and shuffle, built from engine/
 engine/               source of engine.wasm, written in Blood
 admin/                the CMS (Sveltia CMS) and its field configuration
